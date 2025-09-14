@@ -1,0 +1,453 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  username    String?   @unique
+  firstName   String
+  lastName    String
+  password    String?
+  googleId    String?   @unique
+  phone       String?
+  isActive    Boolean   @default(true)
+  isOnline    Boolean   @default(false)
+  lastSeenAt  DateTime?
+  language    String    @default("tr")
+  isBanned    Boolean   @default(false)
+  bannedAt    DateTime?
+  bannedBy    String?
+  banReason   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // İlişkiler
+  addresses     Address[]
+  orders        Order[]
+  reviews       Review[]
+  cartItems     CartItem[]
+  activityLogs  ActivityLog[]
+  sentMessages  Message[] @relation("SentMessages")
+  receivedMessages Message[] @relation("ReceivedMessages")
+
+  @@map("users")
+}
+
+model Admin {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  firstName   String
+  lastName    String
+  password    String
+  role        AdminRole @default(ADMIN)
+  phone       String?
+  isActive    Boolean   @default(true)
+  isOnline    Boolean   @default(false)
+  lastSeenAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  lastLoginAt DateTime?
+
+  // İlişkiler
+  activityLogs ActivityLog[]
+  sentMessages Message[] @relation("AdminSentMessages")
+
+  @@map("admins")
+}
+
+model City {
+  id        Int        @id @default(autoincrement())
+  name      String
+  plateCode String     @unique
+  districts District[]
+  stores    Store[]
+  campaigns Campaign[]
+
+  @@map("cities")
+}
+
+model District {
+  id       Int       @id @default(autoincrement())
+  name     String
+  cityId   Int
+  city     City      @relation(fields: [cityId], references: [id])
+  addresses Address[]
+
+  @@unique([cityId, name], name: "cityId_name")
+  @@map("districts")
+}
+
+model Address {
+  id          String   @id @default(cuid())
+  title       String
+  firstName   String
+  lastName    String
+  phone       String
+  address     String
+  districtId  Int
+  district    District @relation(fields: [districtId], references: [id])
+  postalCode  String?
+  isDefault   Boolean  @default(false)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // İlişkiler
+  orders Order[]
+
+  @@map("addresses")
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  image       String?
+  isActive    Boolean   @default(true)
+  parentId    String?
+  parent      Category? @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryHierarchy")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // İlişkiler
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  price       Decimal
+  stock       Int      @default(0)
+  isActive    Boolean  @default(true)
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // İlişkiler
+  photos         ProductPhoto[]
+  variants       ProductVariant[]
+  nutritionInfo  NutritionInfo?
+  ingredients    Ingredient[]
+  reviews        Review[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  storeProducts  StoreProduct[]
+
+  @@map("products")
+}
+
+model ProductPhoto {
+  id        String  @id @default(cuid())
+  url       String
+  alt       String?
+  isMain    Boolean @default(false)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@map("product_photos")
+}
+
+model ProductVariant {
+  id        String   @id @default(cuid())
+  type      String   // "aroma", "boyut", "renk" vb.
+  value     String   // "çilek", "büyük", "kırmızı" vb.
+  price     Decimal? // Ek fiyat varsa
+  stock     Int      @default(0)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@map("product_variants")
+}
+
+model NutritionInfo {
+  id           String  @id @default(cuid())
+  calories     Float?
+  protein      Float?
+  carbs        Float?
+  fat          Float?
+  fiber        Float?
+  sugar        Float?
+  sodium       Float?
+  servingSize  String?
+  productId    String  @unique
+  product      Product @relation(fields: [productId], references: [id])
+
+  @@map("nutrition_info")
+}
+
+model Ingredient {
+  id        String  @id @default(cuid())
+  name      String
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@map("ingredients")
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int      // 1-5 arası
+  comment   String?
+  isActive  Boolean  @default(true)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("reviews")
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  quantity  Int
+  userId    String
+  user      User    @relation(fields: [userId], references: [id])
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, productId])
+  @@map("cart_items")
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  orderNumber String      @unique
+  status      OrderStatus @default(PENDING)
+  totalAmount Decimal
+  discount    Decimal?    @default(0)
+  isStorePickup Boolean   @default(false)
+  userId      String
+  user        User        @relation(fields: [userId], references: [id])
+  addressId   String?
+  address     Address?    @relation(fields: [addressId], references: [id])
+  storeId     String?
+  store       Store?      @relation(fields: [storeId], references: [id])
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // İlişkiler
+  items    OrderItem[]
+  messages Message[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  quantity  Int
+  price     Decimal
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id])
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+// Yeni modeller
+model ActivityLog {
+  id          String       @id @default(cuid())
+  action      ActivityType
+  description String
+  ipAddress   String?
+  userAgent   String?
+  metadata    Json?        // Ek bilgiler için
+  userId      String?
+  user        User?        @relation(fields: [userId], references: [id])
+  adminId     String?
+  admin       Admin?       @relation(fields: [adminId], references: [id])
+  createdAt   DateTime     @default(now())
+
+  @@map("activity_logs")
+}
+
+model Message {
+  id          String      @id @default(cuid())
+  content     String
+  isRead      Boolean     @default(false)
+  messageType MessageType @default(ORDER_INQUIRY)
+  orderId     String?
+  order       Order?      @relation(fields: [orderId], references: [id])
+  senderId    String?
+  sender      User?       @relation("SentMessages", fields: [senderId], references: [id])
+  receiverId  String?
+  receiver    User?       @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  adminId     String?
+  admin       Admin?      @relation("AdminSentMessages", fields: [adminId], references: [id])
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("messages")
+}
+
+model Store {
+  id          String   @id @default(cuid())
+  name        String
+  address     String
+  latitude    Float
+  longitude   Float
+  phone       String?
+  email       String?
+  workingHours String?
+  isActive    Boolean  @default(true)
+  cityId      Int
+  city        City     @relation(fields: [cityId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // İlişkiler
+  storeProducts StoreProduct[]
+  orders        Order[]
+
+  @@map("stores")
+}
+
+model StoreProduct {
+  id        String  @id @default(cuid())
+  stock     Int     @default(0)
+  storeId   String
+  store     Store   @relation(fields: [storeId], references: [id])
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@unique([storeId, productId])
+  @@map("store_products")
+}
+
+model ContactForm {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("contact_forms")
+}
+
+model BlogPost {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  content     String
+  excerpt     String?
+  image       String?
+  isPublished Boolean  @default(false)
+  language    String   @default("tr")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("blog_posts")
+}
+
+model Slider {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  image       String
+  link        String?
+  order       Int      @default(0)
+  isActive    Boolean  @default(true)
+  language    String   @default("tr")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("sliders")
+}
+
+model Campaign {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  discountType DiscountType
+  discountValue Float
+  minAmount   Float?
+  maxDiscount Float?
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean    @default(true)
+  language    String     @default("tr")
+  cityId      Int?       // Konum bazlı kampanyalar için
+  city        City?      @relation(fields: [cityId], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("campaigns")
+}
+
+model Translation {
+  id       String @id @default(cuid())
+  key      String
+  language String
+  value    String
+
+  @@unique([key, language])
+  @@map("translations")
+}
+
+// Enum'lar
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+  MODERATOR
+}
+
+enum ActivityType {
+  LOGIN
+  LOGOUT
+  PAGE_VIEW
+  PRODUCT_VIEW
+  CART_ADD
+  CART_REMOVE
+  ORDER_CREATE
+  ORDER_UPDATE
+  REVIEW_CREATE
+  USER_BAN
+  USER_UNBAN
+  PRODUCT_CREATE
+  PRODUCT_UPDATE
+  ADMIN_ACTION
+}
+
+enum MessageType {
+  ORDER_INQUIRY
+  SUPPORT
+  COMPLAINT
+  GENERAL
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  STORE_PICKUP_READY
+  STORE_PICKUP_COMPLETED
+}
